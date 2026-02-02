@@ -17,6 +17,45 @@ DataIngestify aims to:
 
 ## 🧩 Architecture Overview
 
+### Visualization
+
+```mermaid
+graph TB
+    subgraph "User Interfaces"
+        TB[Telegram Bot]
+        FE[Frontend Dashboard<br/>SvelteKit]
+    end
+    
+    subgraph "Backend Services"
+        API[Golang Backend<br/>Chi REST API]
+        PARSER[Python PDF Parser<br/>pypdf]
+    end
+    
+    subgraph "Data Sources"
+        GMAIL[Gmail Client<br/>Receipt Emails]
+    end
+    
+    subgraph "Storage"
+        DB[(PostgreSQL Database)]
+    end
+    
+    TB -->|/ingest command| API
+    FE -->|HTTP Requests| API
+    API -->|Fetch Emails| GMAIL
+    GMAIL -->|PDF Attachments| API
+    API -->|Send PDF| PARSER
+    PARSER -->|JSON Data| API
+    API -->|Store/Retrieve Data| DB
+    FE -->|Query Data| DB
+    
+    style TB fill:#0088cc,stroke:#005580,color:#fff
+    style GMAIL fill:#ea4335,stroke:#b71c1c,color:#fff
+    style PARSER fill:#3776ab,stroke:#1e4c7a,color:#fff
+    style API fill:#00add8,stroke:#007396,color:#fff
+    style DB fill:#336791,stroke:#1a3a5c,color:#fff
+    style FE fill:#ff3e00,stroke:#c72e00,color:#fff
+```
+
 ### **1. Telegram Bot**
 
 - Triggers the data ingestion process via commands
@@ -100,25 +139,28 @@ More sources will be added later.
 ### Setup
 
 1. **Clone the repository**
+
    ```bash
    git clone <repository-url>
    cd data_ingestify
    ```
 
 2. **Create environment file**
+
    ```bash
    cp .env.example .env
    ```
-   
+
    Edit `.env` and add your configuration:
    - `TELEGRAM_BOT_TOKEN` - Your Telegram bot token (optional for now)
    - Other settings can use defaults
 
 3. **Start all services**
+
    ```bash
    make up
    ```
-   
+
    This will start:
    - PostgreSQL database (port 5432)
    - Go backend API (port 8080)
@@ -171,6 +213,7 @@ python app.py
 ### Database
 
 You'll need PostgreSQL running locally. Import the schema:
+
 ```bash
 psql -U postgres -d dataingestify -f database/init.sql
 ```
@@ -222,15 +265,18 @@ The frontend uses a **VSCode dark theme** design with:
 ## 🔌 API Endpoints
 
 ### Transactions
+
 - `GET /api/transactions` - List all transactions
 - `GET /api/transactions/:id` - Get single transaction
 - `POST /api/transactions` - Create transaction
 - `DELETE /api/transactions/:id` - Delete transaction
 
 ### Health
+
 - `GET /health` - Service health check
 
 ### PDF Parser
+
 - `POST /parse` - Parse PDF receipt (Python service on port 5000)
 
 ---
@@ -238,6 +284,7 @@ The frontend uses a **VSCode dark theme** design with:
 ## 🗄️ Database Schema
 
 Main tables:
+
 - `transactions` - Receipt/invoice records
 - `line_items` - Individual products
 - `stores` - Store information
@@ -252,6 +299,7 @@ See `database/init.sql` for full schema.
 ## 🔮 Roadmap
 
 ### v1.0 (Current)
+
 - [x] Basic infrastructure
 - [x] PostgreSQL database
 - [x] REST API
@@ -261,6 +309,7 @@ See `database/init.sql` for full schema.
 - [ ] Gmail integration
 
 ### v1.1 (Planned)
+
 - [ ] Multi-store support improvements
 - [ ] Advanced analytics
 - [ ] Export to CSV/Excel
@@ -268,6 +317,7 @@ See `database/init.sql` for full schema.
 - [ ] Mobile app
 
 ### v2.0 (Future)
+
 - [ ] Machine learning for better extraction
 - [ ] Budgeting features
 - [ ] Multi-user support
