@@ -4,25 +4,73 @@
 *.dll
 *.so
 *.dylib
-bin/
-dist/
 
 # Test binary, built with `go test -c`
 *.test
 
-# Output of the go coverage tool
+# Output of the go build
 *.out
-coverage.txt
-coverage.html
-
-# Dependency directories
-vendor/
+bin/
 
 # Go workspace file
 go.work
+go.work.sum
 
 # Environment variables
 .env
+backend/.env
+
+# Gmail API credentials (SENSITIVE!)
+credentials.json
+backend/credentials.json
+token.json
+backend/token.json
+secret/
+secret/*.json
+
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# SvelteKit
+.svelte-kit/
+build/
+.vercel/
+.netlify/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+pdf-parser/venv/
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Database
+*.db
+*.sqlite
+
+# Logs
+*.log
+logs/
+logs/*.log
+
+# Docker
+docker-compose.override.yml
 .env.local
 .env.*.local
 
@@ -40,3 +88,10 @@ go.work
 # Temporary files
 tmp/
 temp/
+
+#
+examples/
+*.pdf
+docs/
+scripts/
+bin/
