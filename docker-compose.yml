@@ -1,0 +1,124 @@
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: dataingestify-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-dataingestify}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - dataingestify-network
+
+  # Go Backend Server
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.server
+    container_name: dataingestify-backend
+    environment:
+      PORT: 8080
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-dataingestify}?sslmode=disable
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID}
+      PYTHON_SERVICE_URL: http://pdf-parser:5000
+      GIN_MODE: ${GIN_MODE:-debug}
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      pdf-parser:
+        condition: service_started
+    volumes:
+      - ./backend:/app
+      - /app/tmp
+    networks:
+      - dataingestify-network
+    restart: unless-stopped
+
+  # Go Telegram-Bot service
+  telegram-bot:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.telegram-bot
+    container_name: dataingestify-telegram-bot
+    environment:
+      PORT: 8081
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-dataingestify}?sslmode=disable
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID}
+      PYTHON_SERVICE_URL: http://pdf-parser:5000
+      GIN_MODE: ${GIN_MODE:-debug}
+      GMAIL_CREDENTIALS_FILE: ${GMAIL_CREDENTIALS_FILE:-/app/secret/client_secret.json}
+      GMAIL_TOKEN_FILE: ${GMAIL_TOKEN_FILE:-/app/secret/token.json}
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      pdf-parser:
+        condition: service_started
+    volumes:
+      - ./backend:/app
+      - ./secret:/app/secret
+      - /app/tmp
+    networks:
+      - dataingestify-network
+    restart: unless-stopped
+
+  # Python PDF Parser Service
+  pdf-parser:
+    build:
+      context: ./pdf-parser
+      dockerfile: Dockerfile
+    container_name: dataingestify-pdf-parser
+    environment:
+      FLASK_ENV: ${FLASK_ENV:-development}
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./pdf-parser:/app
+      - /app/__pycache__
+    networks:
+      - dataingestify-network
+    restart: unless-stopped
+
+  # SvelteKit Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: development
+    container_name: dataingestify-frontend
+    environment:
+      PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:8080}
+      NODE_ENV: ${NODE_ENV:-development}
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.svelte-kit
+    depends_on:
+      - backend
+    networks:
+      - dataingestify-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+
+networks:
+  dataingestify-network:
+    driver: bridge
