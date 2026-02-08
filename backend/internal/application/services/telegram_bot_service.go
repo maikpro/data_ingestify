@@ -75,7 +75,7 @@ func NewTelegramBotService(
 		return nil, fmt.Errorf("failed to create bot: %w", err)
 	}
 
-	bot.Debug = false // Disable debug to reduce console spam
+	bot.Debug = false
 	log.Printf("Authorized on Telegram as %s", bot.Self.UserName)
 
 	chatIdInt64 := convertStringToInt64(chatId)
@@ -90,14 +90,6 @@ func NewTelegramBotService(
 	}, nil
 }
 
-func convertStringToInt64(str string) int64 {
-	num, err := strconv.ParseInt(str, 10, 64)
-	if err != nil {
-		fmt.Println("Error:", err)
-	}
-	return num
-}
-
 // Run begins listening for Telegram commands
 func (s *TelegramBotService) Run() {
 	u := tgbotapi.NewUpdate(0)
@@ -106,9 +98,7 @@ func (s *TelegramBotService) Run() {
 	updates := s.bot.GetUpdatesChan(u)
 
 	log.Println("Bot started. Listening for commands...")
-	// starting message :D
-	msg := tgbotapi.NewMessage(s.chatId, "I am running now btw! 🤘🏻🤓")
-	s.bot.Send(msg)
+	s.sendMessage("I am running now btw! 🤘🏻🤓")
 
 	for update := range updates {
 		if update.Message == nil {
@@ -121,47 +111,51 @@ func (s *TelegramBotService) Run() {
 
 		switch update.Message.Command() {
 		case "start":
-			msg.Text = "Welcome to DataIngestify Bot!\n\nCommands:\n/ingest - Fetch and process REWE receipts from Gmail\n/status - Check bot status"
+			s.sendMessage("Welcome to DataIngestify Bot!\n\nCommands:\n/ingest - Fetch and process REWE receipts from Gmail\n/status - Check bot status")
 		case "status":
-			msg.Text = "Bot is running! ✅"
+			s.sendMessage("Bot is running! ✅")
 		case "ingest":
-			s.handleIngestCommand(s.chatId)
+			s.handleIngestCommand()
 			continue
 		default:
-			msg.Text = "Unknown command. Try /start for help."
+			s.sendMessage("Unknown command. Try /start for help.")
 		}
-
-		s.bot.Send(msg)
-		time.Sleep(500 * time.Millisecond) // Small delay to avoid rate limits
 	}
 }
 
-// handleIngestCommand processes the /ingest command
-func (s *TelegramBotService) handleIngestCommand(chatID int64) {
-	// Send initial message
-	msg := tgbotapi.NewMessage(chatID, "🔍 Fetching REWE receipts from Gmail...")
+func (s *TelegramBotService) sendMessage(text string) {
+	msg := tgbotapi.NewMessage(s.chatId, text)
 	s.bot.Send(msg)
-	time.Sleep(1 * time.Second) // Rate limiting
+	time.Sleep(1 * time.Second)
+}
 
-	// Fetch emails from Gmail
-	emails, err := s.gmailClient.FetchUnprocessedREWEReceipts()
+func convertStringToInt64(str string) int64 {
+	num, err := strconv.ParseInt(str, 10, 64)
 	if err != nil {
-		errorMsg := tgbotapi.NewMessage(chatID, fmt.Sprintf("❌ Error fetching emails: %v", err))
-		s.bot.Send(errorMsg)
+		fmt.Println("Error:", err)
+	}
+	return num
+}
+
+// handleIngestCommand processes the /ingest command
+func (s *TelegramBotService) handleIngestCommand() {
+	s.sendMessage("🔍 Fetching REWE receipts from Gmail...")
+
+	emails, err := s.gmailClient.FetchREWEReceiptsFromLast30Days()
+	if err != nil {
+		s.sendMessage(fmt.Sprintf("❌ Error fetching emails: %v", err))
 		log.Printf("Error fetching emails: %v", err)
 		return
 	}
 
 	if len(emails) == 0 {
-		noEmailsMsg := tgbotapi.NewMessage(chatID, "📭 No new REWE receipts found in Gmail.")
-		s.bot.Send(noEmailsMsg)
+		s.sendMessage("📭 No new REWE receipts found in Gmail.")
 		return
 	}
 
 	totalAttachments := s.countAttachments(emails)
-	foundMsg := tgbotapi.NewMessage(chatID, fmt.Sprintf("📧 Found %d email(s) with %d PDF attachment(s).\n\n⏳ Processing batch (this may take a minute)...", len(emails), totalAttachments))
-	s.bot.Send(foundMsg)
-	time.Sleep(1 * time.Second) // Rate limiting
+
+	s.sendMessage(fmt.Sprintf("📧 Found %d email(s) with %d PDF attachment(s).\n\n⏳ Processing batch (this may take a minute)...", len(emails), totalAttachments))
 
 	// Process each email
 	processedCount := 0
@@ -192,40 +186,15 @@ func (s *TelegramBotService) handleIngestCommand(chatID int64) {
 			processedFiles = append(processedFiles, fmt.Sprintf("%s (€%.2f)", attachment.Filename, parseResp.Data.Total))
 			log.Printf("✅ [%d/%d] Successfully processed %s - Total: €%.2f", processedCount, totalAttachments, attachment.Filename, parseResp.Data.Total)
 
-			// Send progress update every 5 files to avoid rate limiting
-			if processedCount%5 == 0 {
-				progressMsg := tgbotapi.NewMessage(chatID, fmt.Sprintf("⏳ Progress: %d/%d receipts processed...", processedCount, totalAttachments))
-				s.bot.Send(progressMsg)
-				time.Sleep(1 * time.Second)
-			}
-
-			// Small delay between processing
-			time.Sleep(200 * time.Millisecond)
-
 			_ = emailIdx
 			_ = attIdx
 		}
 	}
 
 	// Send detailed summary
-	summary := fmt.Sprintf("🎉 Processing Complete!\n\n✅ Successfully processed: %d receipts\n❌ Errors: %d", processedCount, errorCount)
-
-	if processedCount > 0 {
-		summary += "\n\n📝 Receipts processed:"
-		for i, file := range processedFiles {
-			if i < 5 { // Show first 5
-				summary += fmt.Sprintf("\n  • %s", file)
-			}
-		}
-		if len(processedFiles) > 5 {
-			summary += fmt.Sprintf("\n  ... and %d more", len(processedFiles)-5)
-		}
-		summary += "\n\n📊 View them at: http://localhost:5173"
-	}
-
-	summaryMsg := tgbotapi.NewMessage(chatID, summary)
-	s.bot.Send(summaryMsg)
 	log.Printf("Ingestion complete: %d processed, %d errors", processedCount, errorCount)
+	summary := fmt.Sprintf("🎉 Processing Complete!\n\n✅ Successfully processed: %d receipts\n❌ Errors: %d", processedCount, errorCount)
+	s.sendMessage(summary)
 }
 
 // countAttachments counts total PDF attachments across all emails
@@ -239,7 +208,6 @@ func (s *TelegramBotService) countAttachments(emails []gmail.EmailMessage) int {
 
 // parsePDF sends PDF to parser service and returns parsed data
 func (s *TelegramBotService) parsePDF(pdfData []byte, filename string) (*PDFParseResponse, error) {
-	// Create multipart form
 	body := &bytes.Buffer{}
 	writer := multipart.NewWriter(body)
 

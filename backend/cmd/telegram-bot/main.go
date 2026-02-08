@@ -10,31 +10,24 @@ import (
 )
 
 func main() {
-	// Load configuration
+	log.Println("Starting DataIngestify Telegram Bot...")
 	cfg := config.Load()
 
-	log.Println("Starting DataIngestify Telegram Bot...")
-
-	// Check if bot token is set
 	if cfg.TelegramBotToken == "" {
 		log.Fatal("TELEGRAM_BOT_TOKEN is required")
 	}
 
-	// Initialize database
 	db, err := database.NewPostgresDB(cfg.DatabaseURL)
 	if err != nil {
 		log.Fatalf("Failed to connect to database: %v", err)
 	}
 	defer db.Close()
 
-	// Initialize repositories
 	transactionRepo := database.NewTransactionRepository(db.DB)
 	storeRepo := database.NewStoreRepository(db.DB)
 
-	// Initialize services
 	transactionService := services.NewTransactionService(transactionRepo, storeRepo)
 
-	// Initialize Gmail client
 	gmailClient, err := gmail.NewGmailClient(cfg.GmailCredentials, cfg.GmailToken)
 	if err != nil {
 		log.Printf("Warning: Gmail client initialization failed: %v", err)
@@ -44,7 +37,6 @@ func main() {
 		log.Printf("Token file: %s", cfg.GmailToken)
 	}
 
-	// Initialize Telegram bot
 	botService, err := services.NewTelegramBotService(
 		cfg.TelegramBotToken,
 		cfg.TelegramChatId,

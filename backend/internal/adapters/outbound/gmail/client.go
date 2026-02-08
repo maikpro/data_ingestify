@@ -70,7 +70,7 @@ func NewGmailClient(credentialsFile, tokenFile string) (*GmailClient, error) {
 }
 
 // FetchREWEReceipts fetches emails from REWE containing PDF attachments
-func (c *GmailClient) FetchREWEReceipts(since time.Time) ([]EmailMessage, error) {
+func (c *GmailClient) fetchREWEReceipts(since time.Time) ([]EmailMessage, error) {
 	user := "me"
 
 	// Build query - search for emails from REWE with PDF attachments
@@ -123,10 +123,10 @@ func (c *GmailClient) FetchREWEReceipts(since time.Time) ([]EmailMessage, error)
 }
 
 // FetchUnprocessedREWEReceipts fetches REWE receipts that haven't been processed
-func (c *GmailClient) FetchUnprocessedREWEReceipts() ([]EmailMessage, error) {
+func (c *GmailClient) FetchREWEReceiptsFromLast30Days() ([]EmailMessage, error) {
 	// Fetch emails from the last 30 days
 	since := time.Now().AddDate(0, 0, -30)
-	return c.FetchREWEReceipts(since)
+	return c.fetchREWEReceipts(since)
 }
 
 // parseEmailDate tries multiple date formats to parse email dates
@@ -187,7 +187,7 @@ func extractAttachments(service *gmail.Service, user string, msg *gmail.Message)
 		}
 	}
 
-	processPart(msg.Payload)
+	//processPart(msg.Payload)
 
 	return attachments
 }
